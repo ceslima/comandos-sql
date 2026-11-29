@@ -120,3 +120,170 @@ FROM
 
 - [🏠 Índice Principal](../README.md)
 - [Próximo Módulo: 02 — Filtros e Ordenação ➡️](../02-filtros-e-ordenacao/)
+
+
+[⬅️ Voltar ao Índice Principal](../README.md)
+
+# 🏗️ Módulo 08 — Criação de Estruturas, Manipulação de Dados e Relatórios (DDL, DML e Views)
+
+![Módulo](https://img.shields.io/badge/M%C3%B3dulo-08-025E8C?style=flat-square)
+![Categoria](https://img.shields.io/badge/Subconjuntos-DDL_%7C_DML_%7C_DQL-4285F4?style=flat-square)
+![Nível](https://img.shields.io/badge/N%C3%ADvel-Intermedi%C3%A1rio-F59E0B?style=flat-square)
+
+---
+
+## 🎯 Para que serve
+
+Além de consultar informações existentes, o SQL permite construir a estrutura do banco de dados, alimentar e manter os registros atualizados e automatizar relatórios recorrentes para ferramentas de BI e dashboards.
+
+| Operação | Subconjunto SQL | Comandos Principais |
+| :--- | :--- | :--- |
+| Criar bancos, schemas e tabelas | **DDL** (*Data Definition Language*) | `CREATE DATABASE`, `CREATE SCHEMA`, `CREATE TABLE`, `DROP` |
+| Inserir, alterar e apagar registros | **DML** (*Data Manipulation Language*) | `INSERT INTO`, `UPDATE`, `DELETE` |
+| Gerar e automatizar relatórios | **DQL / DDL** | `SELECT`, `GROUP BY`, `ORDER BY`, `CREATE VIEW` |
+
+---
+
+## 🗄️ 1. Criação de Banco de Dados (DDL)
+
+Cria o ambiente principal onde as tabelas serão armazenadas.
+
+```sql
+-- Padrão PostgreSQL / MySQL
+CREATE DATABASE logistica_atacado;
+
+-- Selecionar o banco recém-criado (MySQL)
+USE logistica_atacado;
+```
+
+> **💡 Nota para Google BigQuery:** No BigQuery não existe `CREATE DATABASE`. O equivalente é o **Dataset** (Conjunto de Dados), criado com `CREATE SCHEMA`:
+> ```sql
+> CREATE SCHEMA IF NOT EXISTS `projeto-logistica-dados.logistica`;
+> ```
+
+---
+
+## 🧱 2. Criação de Tabelas (DDL)
+
+Define o nome da tabela, suas colunas, os tipos de dados e as restrições de integridade (*constraints*).
+
+```sql
+CREATE TABLE produtos (
+    codigo_produto INT PRIMARY KEY,              -- Chave primária: valor único e não nulo
+    descricao VARCHAR(150) NOT NULL,             -- Campo obrigatório de até 150 caracteres
+    categoria VARCHAR(50),
+    estoque_atual NUMERIC(10, 2) DEFAULT 0,      -- Valor padrão 0 caso não seja informado
+    preco_unitario NUMERIC(10, 2) NOT NULL,
+    data_cadastro DATE DEFAULT CURRENT_DATE
+);
+```
+
+### Equivalência de Tipos (Relacional vs. BigQuery)
+
+| PostgreSQL / MySQL | Google BigQuery | Uso |
+| :--- | :--- | :--- |
+| `INT` / `INTEGER` | `INT64` | Números inteiros (IDs, contagens) |
+| `VARCHAR(n)` / `TEXT` | `STRING` | Textos e descrições |
+| `NUMERIC(10, 2)` / `DECIMAL` | `NUMERIC` ou `FLOAT64` | Valores monetários e quantidades decimais |
+| `DATE` | `DATE` | Datas no formato `YYYY-MM-DD` |
+
+---
+
+## ➕ 3. Inserção de Dados (DML)
+
+Adiciona novas linhas na tabela. É possível inserir um registro isolado ou múltiplos registros em lote no mesmo comando.
+
+```sql
+-- Inserção em lote na tabela produtos
+INSERT INTO produtos (codigo_produto, descricao, categoria, estoque_atual, preco_unitario)
+VALUES
+    (7312,   'OLEO SOJA LIZA 900ML PET',   'MERCEARIA',  1204.00,  8.19),
+    (175843, 'ACUCAR CRISTAL GUARANI 5KG', 'MERCEARIA',     4.00, 18.29),
+    (181757, 'LEITE PO ITALAC 400G SACHE', 'LATICINIOS',    0.00, 14.50),
+    (22599,  'CAFE PO PILAO 250G ALMOF',   'MERCEARIA',    29.00, 16.09);
+```
+
+---
+
+## 🗑️ 4. Exclusão de Dados (DML)
+
+Remove registros específicos utilizando `DELETE` sempre acompanhado de `WHERE`.
+
+```sql
+-- 1. Apagar um registro específico pela chave primária (prática mais segura)
+DELETE FROM produtos
+WHERE codigo_produto = 181757;
+
+-- 2. Apagar registros combinando múltiplas condições
+DELETE FROM produtos
+WHERE categoria = 'LATICINIOS'
+  AND estoque_atual <= 0;
+```
+
+### Comparativo de Comandos Destrutivos
+
+| Comando | O que apaga? | Mantém a estrutura? | Observação |
+| :--- | :--- | :-: | :--- |
+| **`DELETE FROM ... WHERE`** | Apenas as linhas filtradas | ✅ Sim | Permite filtro cirúrgico por condição. |
+| **`TRUNCATE TABLE`** | Todas as linhas da tabela | ✅ Sim | Esvazia a tabela rapidamente de uma só vez. |
+| **`DROP TABLE`** | Dados + estrutura da tabela | ❌ Não | Remove o objeto inteiro do banco definitivamente. |
+
+---
+
+## 📊 5. Geração de Relatórios e Views (DQL / DDL)
+
+### Relatório Analítico sob Demanda (`SELECT` + `GROUP BY`)
+Consolida quantidade de SKUs, volume físico, preço médio e valor financeiro imobilizado por categoria:
+
+```sql
+SELECT
+    categoria,
+    COUNT(codigo_produto) AS qtd_skus,
+    SUM(estoque_atual) AS total_unidades,
+    ROUND(AVG(preco_unitario), 2) AS preco_medio_rs,
+    ROUND(SUM(estoque_atual * preco_unitario), 2) AS valor_total_estoque_rs
+FROM
+    produtos
+WHERE
+    estoque_atual > 0
+GROUP BY
+    categoria
+ORDER BY
+    valor_total_estoque_rs DESC;
+```
+
+### Relatório Automatizado (`CREATE VIEW`)
+Salva a consulta como uma tabela virtual sempre atualizada, ideal para conectar diretamente a dashboards (Looker Studio, Power BI):
+
+```sql
+CREATE OR REPLACE VIEW vw_relatorio_estoque_categoria AS
+SELECT
+    categoria,
+    COUNT(codigo_produto) AS qtd_skus,
+    SUM(estoque_atual) AS total_unidades,
+    ROUND(SUM(estoque_atual * preco_unitario), 2) AS valor_total_estoque_rs
+FROM
+    produtos
+GROUP BY
+    categoria;
+
+-- Consulta diária simplificada a partir da View criada:
+SELECT * FROM vw_relatorio_estoque_categoria;
+```
+
+---
+
+## ⚠️ Armadilhas Comuns
+
+- **Nunca rode `DELETE` sem `WHERE`:** Em bancos relacionais tradicionais (PostgreSQL, MySQL, Oracle), omitir o `WHERE` apaga todas as linhas da tabela sem pedir confirmação. *Dica de segurança: rode um `SELECT` com o mesmo `WHERE` antes para conferir exatamente quais linhas serão apagadas.*
+- **`DELETE` no BigQuery:** O BigQuery exige a cláusula `WHERE` por segurança. Para limpar todas as linhas de uma tabela lá, é necessário escrever explicitamente `DELETE FROM tabela WHERE TRUE;`.
+- **Ordem das colunas no `INSERT`:** Os valores dentro de `VALUES (...)` devem respeitar exatamente a mesma ordem e o mesmo tipo de dado das colunas listadas no `INSERT INTO`.
+- **View não duplica dados:** Uma `VIEW` armazena apenas a consulta SQL, não uma cópia física da tabela. Sempre que os dados da tabela original mudarem, a View refletirá os novos valores automaticamente.
+
+---
+
+## ➡️ Navegação
+
+- [⬅️ Módulo Anterior: 07 — Window Functions](../07-window-functions/)
+- [🏠 Índice Principal](../README.md)
+- [Próximo Módulo: 09 — Performance e Dialetos ➡️](../09-performance-e-dialetos/)
